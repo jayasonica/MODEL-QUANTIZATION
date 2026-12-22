@@ -23,4 +23,8 @@ end=time.perf_counter()
 prediction=torch.argmax(outputs.logits,dim=-1).item()
 
 print("Original prediction:",model.config.id2label[prediction])
-print("Inference Time:",(end-start)*1000,"ms")
+import os
+
+os.makedirs("models/original", exist_ok=True)
+
+torch.save(model.state_dict(), "models/original/model.pth")
