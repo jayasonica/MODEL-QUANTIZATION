@@ -3,43 +3,61 @@ import os
 import torch
 import time
 
-def get_directory_size(path):
-    total_size = 0
 
-    for root, directories, files in os.walk(path):
-        for filename in files:
-            file_path = os.path.join(root, filename)
-            total_size += os.path.getsize(file_path)
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+def get_directory_size(relative_path):
+
+    directory = PROJECT_ROOT / relative_path
+
+    if not directory.is_dir():
+        raise FileNotFoundError(
+            f"Directory not found: {directory}"
+        )
+
+    files = [f for f in directory.rglob("*") if f.is_file()]
+
+    if not files:
+        raise ValueError(f"No files found inside {directory}")
+
+    total_size = sum(f.stat().st_size for f in files)
 
     return total_size
-
-
-def print_size(label, size):
-    print(label, round(size / (1024 ** 2), 2), "MB")
 
 
 original_size = get_directory_size("models/original")
 quantized_size = get_directory_size("models/dynamic_int8")
 
-print_size("Original Model Size:", original_size)
-print_size("Quantized Model Size:", quantized_size)
+print("\n========== MODEL SIZE COMPARISON ==========")
+
+print(f"Original: {original_size / (1024**2):.2f} MB")
+print(f"Quantized: {quantized_size / (1024**2):.2f} MB")
 
 compression_ratio = original_size / quantized_size
 
-print("Compression Ratio:", round(compression_ratio, 2))
+reduction = (
+    (original_size - quantized_size) / original_size
+) * 100
+
+print(f"Compression Ratio: {compression_ratio:.2f}x")
+print(f"Storage Reduction: {reduction:.2f}%")
 
 
-def measure_latency(model, inputs, iterations=30, warmup=5):
+def measure_latency(model, inputs, iterations=100, warmup=10):
 
     model.eval()
 
     device = next(model.parameters()).device
 
     def synchronize():
+
         if device.type == "cuda":
             torch.cuda.synchronize()
 
     with torch.inference_mode():
+
         for _ in range(warmup):
             model(**inputs)
 
@@ -48,6 +66,7 @@ def measure_latency(model, inputs, iterations=30, warmup=5):
     start = time.perf_counter()
 
     with torch.inference_mode():
+
         for _ in range(iterations):
             model(**inputs)
 
@@ -62,6 +81,7 @@ def measure_latency(model, inputs, iterations=30, warmup=5):
     throughput = iterations / total_time
 
     print("Average Latency:", round(average_latency, 3), "ms")
+
     print("Throughput:", round(throughput, 2), "requests/sec")
 
     return average_latency, throughput
